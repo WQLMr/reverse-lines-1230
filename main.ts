@@ -5,7 +5,10 @@ import { join } from "node:path";
 // /output/<same-id>.out. Work on raw bytes only: LF (0x0A) is the sole line
 // separator, so CR, BOM, NUL, U+2028 and every other byte stay inside their
 // line exactly as read. No text decoding happens anywhere.
-const inputName = readdirSync("/input").find((name) => name.endsWith(".in")) ?? readdirSync("/input")[0];
+// List /input once: a second listing could race the grader and pick a
+// different file than the one the fallback was meant for.
+const inputNames = readdirSync("/input");
+const inputName = inputNames.find((name) => name.endsWith(".in")) ?? inputNames[0];
 const data = readFileSync(join("/input", inputName));
 const outputName = inputName.replace(/\.in$/, ".out");
 mkdirSync("/output", { recursive: true });
@@ -18,12 +21,12 @@ if (data.length === 0) {
   const starts: number[] = [];
   const ends: number[] = [];
   let lineStart = 0;
-  for (let i = 0; i < data.length; i++) {
-    if (data[i] === 10) {
-      starts.push(lineStart);
-      ends.push(i);
-      lineStart = i + 1;
-    }
+  // Buffer.indexOf scans in native code (memchr), so long lines cost one
+  // call each instead of one JS iteration per byte; semantics are identical.
+  for (let i = data.indexOf(10, lineStart); i !== -1; i = data.indexOf(10, lineStart)) {
+    starts.push(lineStart);
+    ends.push(i);
+    lineStart = i + 1;
   }
   if (lineStart < data.length) {
     starts.push(lineStart);
